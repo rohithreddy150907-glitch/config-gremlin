@@ -27,25 +27,26 @@ def find_risks(resources):
                     "name the exact user and the exact action.")
     return risks
 
-pair = sys.argv[1]
-old = find_risks(load_resources(f"samples/{pair}-before.json"))
-new = find_risks(load_resources(f"samples/{pair}-after.json"))
+def main():
+    pair = sys.argv[1]
+    old = find_risks(load_resources(f"samples/{pair}-before.json"))
+    new = find_risks(load_resources(f"samples/{pair}-after.json"))
+    groups = [
+        ("NEW", new.keys() - old.keys()),
+        ("FIXED", old.keys() - new.keys()),
+        ("ALREADY THERE", old.keys() & new.keys()),
+    ]
+    for label, keys in groups:
+        for name, problem in sorted(keys):
+            if label == "FIXED":
+                print(f"[FIXED] {name} no longer has the problem: {problem}")
+            else:
+                why, fix = new[(name, problem)]
+                print(f"[{label}] [HIGH] {name} {problem}")
+                print(f"  Why: {why}")
+                print(f"  Fix: {fix}")
+    if not old and not new:
+        print("No risks found")
 
-groups = [
-    ("NEW", new.keys() - old.keys()),
-    ("FIXED", old.keys() - new.keys()),
-    ("ALREADY THERE", old.keys() & new.keys()),
-]
-
-for label, keys in groups:
-    for name, problem in sorted(keys):
-        if label == "FIXED":
-            print(f"[FIXED] {name} no longer has the problem: {problem}")
-        else:
-            why, fix = new[(name, problem)]
-            print(f"[{label}] [HIGH] {name} {problem}")
-            print(f"  Why: {why}")
-            print(f"  Fix: {fix}")
-
-if not old and not new:
-    print("No risks found")
+if __name__ == "__main__":
+    main()
