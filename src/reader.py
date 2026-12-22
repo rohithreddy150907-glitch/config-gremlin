@@ -6,64 +6,46 @@ def load_resources(path):
         config = json.load(f)
     return {r["name"]: r for r in config["resources"]}
 
-def find_changes(before, after):
-    changes = []
-    for name in sorted(before.keys() | after.keys()):
-        if name not in before:
-            changes.append(("ADDED", name, None, None, after[name]))
-        elif name not in after:
-            changes.append(("REMOVED", name, None, before[name], None))
-        else:
-            old, new = before[name], after[name]
-            for field in sorted(old.keys() | new.keys()):
-                if old.get(field) != new.get(field):
-                    changes.append(("CHANGED", name, field, old.get(field), new.get(field)))
-    return changes
-
-def check_public(name, old, new):
-    was_public = old is not None and old.get("public") is True
-    if new.get("public") is True and not was_public:
-        print(f"[HIGH] {name} became public")
-        print("  Why: anyone who can reach it may be able to see your files.")
-        print('  Fix: set "public" to false.')
-        return True
-    return False
-
-def check_encryption(name, old, new):
-    was_unencrypted = old is not None and old.get("encrypted") is not True
-    if new.get("encrypted") is not True and not was_unencrypted:
-        print(f"[HIGH] {name} is not encrypted")
-        print("  Why: if someone gets the stored data, they may be able to read it.")
-        print('  Fix: set "encrypted" to true.')
-        return True
-    return False
-
-def check_access(name, old, new):
-    old_rules = old.get("access", []) if old is not None else []
-    found = False
-    for rule in new.get("access", []):
-        broad = rule.get("principal") == "*" or rule.get("action") == "*"
-        if broad and rule not in old_rules:
-            who = "anyone" if rule.get("principal") == "*" else rule.get("principal")
-            what = "do anything" if rule.get("action") == "*" else rule.get("action")
-            print(f"[HIGH] {name} has overly broad access")
-            print(f"  Why: the new rule allows {who} to {what}.")
-            print("  Fix: name the exact user and the exact action.")
-            found = True
-    return found
+def find_risks(resources):
+    risks = {}
+    for name, r in resources.items():
+        if r.get("public") is True:
+            risks[(name, "is public")] = (
+                "anyone who can reach it may be able to see your files.",
+                'set "public" to false.')
+        if r.get("encrypted") is not True:
+            risks[(name, "is not encrypted")] = (
+                "if someone gets the stored data, they may be able to read it.",
+                'set "encrypted" to true.')
+        for rule in r.get("access", []):
+            who, what = rule.get("principal"), rule.get("action")
+            if who == "*" or what == "*":
+                who = "anyone" if who == "*" else who
+                what = "do anything" if what == "*" else what
+                risks[(name, f"lets {who} {what}")] = (
+                    "this access rule is too broad.",
+                    "name the exact user and the exact action.")
+    return risks
 
 pair = sys.argv[1]
-before = load_resources(f"samples/{pair}-before.json")
-after = load_resources(f"samples/{pair}-after.json")
+old = find_risks(load_resources(f"samples/{pair}-before.json"))
+new = find_risks(load_resources(f"samples/{pair}-after.json"))
 
-print("Changes:", len(find_changes(before, after)))
+groups = [
+    ("NEW", new.keys() - old.keys()),
+    ("FIXED", old.keys() - new.keys()),
+    ("ALREADY THERE", old.keys() & new.keys()),
+]
 
-found = 0
-for name, new in after.items():
-    old = before.get(name)
-    for check in (check_public, check_encryption, check_access):
-        if check(name, old, new):
-            found += 1
+for label, keys in groups:
+    for name, problem in sorted(keys):
+        if label == "FIXED":
+            print(f"[FIXED] {name} no longer has the problem: {problem}")
+        else:
+            why, fix = new[(name, problem)]
+            print(f"[{label}] [HIGH] {name} {problem}")
+            print(f"  Why: {why}")
+            print(f"  Fix: {fix}")
 
-if found == 0:
-    print("No new risks found")
+if not old and not new:
+    print("No risks found")
