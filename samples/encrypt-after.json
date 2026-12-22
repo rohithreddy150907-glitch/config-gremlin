@@ -1,0 +1,13 @@
+{
+  "resources": [
+    {
+      "name": "student-files",
+      "type": "storage",
+      "public": false,
+      "encrypted": false,
+      "access": [
+        { "principal": "admin", "action": "read" }
+      ]
+    }
+  ]
+}
